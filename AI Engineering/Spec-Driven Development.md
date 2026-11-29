@@ -13,6 +13,9 @@ created: 2026-11-24
 ---
 **Spec-Driven Development (SDD)** is an AI-assisted [[Software Engineering|software engineering]] paradigm in which formal, human-reviewed specifications—defining functional behavior, API [[Interface|contracts]], boundary conditions, and acceptance tests—serve as the primary artifact to guide [[AI Agents|coding agents]] before implementation code is written. By introducing structured requirement contracts into the generation loop, SDD bridges the traditional Software Delivery Lifecycle (SDLC) with autonomous LLM code generation, eliminating the stochastic drift and architectural churn typical of conversational "vibe coding."
 
+> [!TIP]
+> **How this note flows:** (1) **Why SDD**: paradigm evolution and the vibe-coding contrast. (2) **How it runs**: the lifecycle and the agent execution model. (3) **Writing specs**: templates, sizing, spec altitude, and keeping specs in sync with code. (4) **Worked example**: an authentication endpoint from spec to tests. (5) **Trade-offs**: when to use SDD and when vibe coding is enough. (6) **[[#My SDD Implementation: The Agent Toolkit|My implementation]]**: the skills, bots, and CI reviewer I use, and how to replicate them.
+
 ---
 
 ## The Evolution of Developer Paradigms
@@ -75,6 +78,8 @@ flowchart TB
     style VibeCoding fill:#18181B,stroke:#52525B,stroke-width:1.25px,stroke-dasharray:5 4,color:#A1A1AA
     style SDD fill:#16141F,stroke:#6D28D9,stroke-width:1.25px,stroke-dasharray:4 3,color:#C4B5FD
 ```
+
+*Legend: thick arrows are the primary path, solid arrows are direct handoffs, dashed arrows are feedback or escalation loops. Diamonds are gates.*
 
 ---
 
@@ -202,6 +207,8 @@ flowchart TB
     style Release fill:#0F0F14,stroke:#52525B,stroke-width:1.5px,color:#D8B4FE
 ```
 
+*Legend: thick arrows are the primary path, solid arrows are direct handoffs, dashed arrows are feedback or escalation loops. Diamonds are gates.*
+
 ### How the Execution Paradigms Map
 
 | Paradigm | Macro Control Loop | Micro Control Loop | Human Governance | Failure & Plan-Invalidation Handling | Senior Note |
@@ -260,6 +267,8 @@ flowchart LR
     style Output fill:#0F0F14,stroke:#52525B,stroke-width:1.5px,color:#D8B4FE
 ```
 
+*Legend: thick arrows feed the invariant core sections, solid arrows plug an archetype into Section 4, and the dashed arrow is the sizing guardrail.*
+
 ### Why Composable Templates Work
 - **Pre-Flight Completeness Checklist:** Fixed core headings force engineers and planning agents to specify **Non-Goals**, **Error Envelopes**, and **Acceptance Criteria** before code is generated.
 - **Deterministic Agent Parsing:** Coding agents extract constraints more accurately from predictable Markdown/YAML schemas than from free-form prose.
@@ -297,6 +306,17 @@ The fastest way to make SDD feel tedious is putting **code-level wiring** inside
 Before touching a spec for a small change, ask: ***Would a downstream consumer, security auditor, or `TC-*` acceptance case notice this change?***
 - **No** (e.g., moving a literal from `.tf` into Terragrunt `inputs`, refactoring `locals`, renaming a private helper) → **Code-level.** Make the edit directly and leave the spec untouched.
 - **Yes** (e.g., changing a module input/output, relaxing an IAM/WIF rule, enabling a billable default, or reversing a Non-Goal like adopting Terragrunt) → **Spec-level.** Update the spec (beforehand for architectural pivots, or via diff-reconciliation right after for minor refinements).
+
+### Keeping Specs in Sync with Code (Pragmatic SDD)
+In day-to-day engineering—especially when hand-coding against a strict compiler—forcing a full spec edit before every minor ergonomic tweak introduces unnecessary ceremony. Use a **two-bucket rule** to balance velocity with contract discipline:
+
+| Change Type | Recommended Flow | Examples |
+| :--- | :--- | :--- |
+| **Tactical / Ergonomic Refinement** | **Code → Agent reconciles spec** | Better method/parameter naming, tightening a validation rule, adding a newly discovered edge case while preserving original design intent. |
+| **Architectural / Contract Pivot** | **Update spec first → Code** | Changing core abstractions, adding external dependencies, weakening thread-safety/nullability guarantees, or pulling a **Non-Goal** into scope. |
+
+- **Guardrail Against "Documenting Bugs":** Never blindly tell an agent *"update the spec to match my code,"* which risks rationalizing accidental regressions into the contract. Instead, have the agent **diff code against the spec**, classify each divergence as an intentional refinement vs. a broken invariant/`TC-*` violation, and apply only human-approved spec updates.
+- **The Spec Altitude Rule:** If the spec requires frequent edits while iterating on code, it is likely **over-specified**—describing *how* (private helpers, internal data structures) instead of *what* (public API contracts, invariants, and behavioral acceptance criteria). Keeping specs at the public boundary allows free internal refactoring without touching the spec.
 
 ### Example 1: Invariant Core Spec Template
 
@@ -628,16 +648,7 @@ While SDD resolves the non-determinism of generative AI in software engineering,
 - **Over-Specification Paralysis:** Spending excessive cycles refining edge-case specifications for simple internal scripts negates the velocity gains of LLM-assisted development.
 - **Illusion of Completeness:** A specification can be internally consistent yet omit crucial real-world constraints (e.g., rate limits, connection pooling, network timeouts), causing agents to generate brittle production code.
 
-### Pragmatic SDD: Reverse-Syncing Specs & Spec Altitude
-In day-to-day engineering—especially when hand-coding against a strict compiler—forcing a full spec edit before every minor ergonomic tweak introduces unnecessary ceremony. Use a **two-bucket rule** to balance velocity with contract discipline:
-
-| Change Type | Recommended Flow | Examples |
-| :--- | :--- | :--- |
-| **Tactical / Ergonomic Refinement** | **Code → Agent reconciles spec** | Better method/parameter naming, tightening a validation rule, adding a newly discovered edge case while preserving original design intent. |
-| **Architectural / Contract Pivot** | **Update spec first → Code** | Changing core abstractions, adding external dependencies, weakening thread-safety/nullability guarantees, or pulling a **Non-Goal** into scope. |
-
-- **Guardrail Against "Documenting Bugs":** Never blindly tell an agent *"update the spec to match my code,"* which risks rationalizing accidental regressions into the contract. Instead, have the agent **diff code against the spec**, classify each divergence as an intentional refinement vs. a broken invariant/`TC-*` violation, and apply only human-approved spec updates.
-- **The Spec Altitude Rule:** If the spec requires frequent edits while iterating on code, it is likely **over-specified**—describing *how* (private helpers, internal data structures) instead of *what* (public API contracts, invariants, and behavioral acceptance criteria). Keeping specs at the public boundary allows free internal refactoring without touching the spec.
+> See [[#Keeping Specs in Sync with Code (Pragmatic SDD)]] for the two-bucket rule that prevents **Specification Drift** without excessive ceremony.
 
 ### When to Use Spec-Driven Development
 - Production microservices, public APIs, and enterprise data platforms where contracts must remain stable.
@@ -651,3 +662,125 @@ In day-to-day engineering—especially when hand-coding against a strict compile
 
 > [!TIP]
 > **Senior Lens:** Treat the specification as the primary source code and generated files as compiled artifacts. When an agent produces an incorrect implementation, resist the urge to patch the code directly; instead, tighten the constraints in the specification contract and recompile. This guarantees repeatable, deterministic builds across evolving LLM model versions.
+
+---
+
+## My SDD Implementation: The Agent Toolkit
+
+The concepts above are implemented as a set of version-controlled **agent skills** plus one **CI reviewer agent**, all living in `x-ruiz/playground-ai-engineering`. Both coding agents (Claude Code and Antigravity `agy`) load the same skills, write to GitHub as their own bots, and follow the same guardrails, so the process is identical whichever agent runs it.
+
+> [!NOTE]
+> **The 60-second explanation:** I never ask an agent to "just build it." One skill interviews me and writes a short, implementation-free spec, which an agent bot opens as a PR. I approve the spec on GitHub. A second skill implements it in small tested chunks on a feature branch and opens a PR as the bot. A CI reviewer (Gemini, posting as its own bot) audits the diff against the spec. I review, the agent replies to my comments on the PR, and I merge. Every step leaves a GitHub artifact, and every agent action is attributed to a bot, not to me.
+
+### End-to-End Flow
+
+```mermaid
+%%{init: {"theme": "base", "themeCSS": "svg { background-color: #09090B !important; border-radius: 8px; }", "themeVariables": {"darkMode": true, "background": "#09090B", "mainBkg": "#18181B", "textColor": "#F4F4F5", "primaryColor": "#18181B", "primaryTextColor": "#F4F4F5", "primaryBorderColor": "#7C3AED", "lineColor": "#A855F7", "secondaryColor": "#16141F", "tertiaryColor": "#0F0F14", "edgeLabelBackground": "#18181B", "clusterBkg": "#0F0F14", "clusterBorder": "#52525B", "titleColor": "#D8B4FE", "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, sans-serif", "fontSize": "13px"}, "flowchart": {"curve": "basis", "nodeSpacing": 42, "rankSpacing": 56, "padding": 14}}}%%
+flowchart TB
+    subgraph SpecPhase["1. Spec Phase · spec-driven-development skill"]
+        Idea(["Feature Idea\nDeveloper intent + constraints"])
+        Recon["Read-Only Recon + Interview\nManifests · existing specs/\n1-2 question rounds"]
+        SpecPR[("Spec PR · spec/NN-slug\nspecs/NN_feature.md\nStatus: Draft")]
+        Gate{"Human Approval Gate\nReview rendered spec on GitHub"}
+    end
+
+    subgraph BuildPhase["2. Build Phase · spec-driven-implementation skill"]
+        Plan["Chunk Plan\n1-6 chunks · REQ/TC mapped\nApproval-gated"]
+        Loop["Chunk Loop\nCode + tests + README + diagrams\nDrift circuit breaker"]
+        FeatPR(["Feature PR · feat/slug\nOpened by agent bot\nNever auto-merged"])
+    end
+
+    subgraph ReviewPhase["3. Review Phase · CI + Human"]
+        Reviewer["SDD PR Reviewer\nGitHub Action · 1 Gemini call\nx-ruiz-sdd-reviewer bot"]
+        Human{"Human PR Review\nApprove or request changes"}
+        Watch["Review Watcher\ngh event listen · PR-first replies\nmacOS alert"]
+        Merged[("main branch\nSpec Status: Implemented")]
+    end
+
+    Idea ==>|"Prompt intent"| Recon
+    Recon ==>|"Draft spec · bot opens PR"| SpecPR
+    SpecPR ==>|"Review"| Gate
+    Gate -.->|"Revise spec"| Recon
+    Gate ==>|"Status: Approved"| Plan
+    Plan ==>|"Approved plan"| Loop
+    Loop ==>|"Verify · push · bot PR"| FeatPR
+    FeatPR ==>|"sdd-review label or /review"| Reviewer
+    Reviewer -->|"Advisory review\ninline findings"| Human
+    Human -.->|"review.submitted event"| Watch
+    Watch -.->|"In-scope fix · re-arm"| Loop
+    Loop -.->|"Spec drift · escalate"| Gate
+    Human ==>|"Approve + merge"| Merged
+
+    classDef core fill:#2E1065,stroke:#A855F7,stroke-width:2px,color:#F5F3FF
+    classDef service fill:#18181B,stroke:#7C3AED,stroke-width:1.5px,color:#F4F4F5
+    classDef store fill:#09090B,stroke:#C084FC,stroke-width:1.5px,color:#EDE9FE
+    classDef external fill:#27272A,stroke:#71717A,stroke-width:1.5px,color:#E4E4E7
+    classDef async fill:#1E1B2E,stroke:#6B7280,stroke-width:1.25px,stroke-dasharray:4 3,color:#D4D4D8
+    classDef guard fill:#3B0764,stroke:#E879F9,stroke-width:2px,stroke-dasharray:5 3,color:#FAF5FF
+
+    class Plan,Reviewer core
+    class Recon,Loop,FeatPR service
+    class SpecPR,Merged store
+    class Idea external
+    class Watch async
+    class Gate,Human guard
+
+    style SpecPhase fill:#0F0F14,stroke:#52525B,stroke-width:1.5px,color:#D8B4FE
+    style BuildPhase fill:#16141F,stroke:#6D28D9,stroke-width:1.25px,stroke-dasharray:4 3,color:#C4B5FD
+    style ReviewPhase fill:#0F0F14,stroke:#52525B,stroke-width:1.5px,color:#D8B4FE
+```
+
+*Legend: thick arrows are the main path, solid arrows are direct handoffs, dashed arrows are feedback loops and events. Diamonds are human gates.*
+
+- **Two human gates, nothing else blocks.** I approve the spec before any code exists, and I approve the PR. The CI reviewer is advisory: it submits `REQUEST_CHANGES` for Critical/High findings but never fails CI.
+- **Drift flows back up, never sideways.** If implementation hits a contradiction in the spec, the agent stops and escalates to the spec gate instead of patching around it (the Macro-ReWOO escalation path from earlier in this note).
+- **The PR is the record.** Agent review replies, fix summaries and design questions are posted on the PR, not only in the terminal, so the reasoning survives the chat session.
+
+### Components
+
+| Component | Kind | What It Does |
+| :--- | :--- | :--- |
+| `spec-driven-development` | Skill | Recon, 1-2 round interview, drafts `specs/NN_*.md`, opens the spec PR, and later does a strict Staff diff review when I hand-code |
+| `spec-driven-implementation` | Skill | Chunk Plan, chunked implementation with tests, README changelog + diagrams, feature PR, review watch loop |
+| `sdd-pr-reviewer` | Agent (CLI + ADK + GitHub Action) | Spec discovery, deterministic pre-checks, one Gemini call per commit, native PR review with inline comments |
+| `sdd-reviewer-onboarding` | Skill | Wraps `sdd-pr-review onboard` to add the label, secrets and caller workflow to a new repo via one PR |
+| `github-bot-identity` | Skill + `gh-bot` | Per-agent GitHub App bots so agent writes are attributed to `x-ruiz-claude[bot]`, `x-ruiz-agy[bot]`, or the reviewer bot |
+| `mermaid-diagrams` | Skill + validator | Obsidian Violet dark-mode diagrams for specs and READMEs, checked by `validate_mermaid.py --strict-warnings` |
+| `install_skills.py` | Script | Symlinks every skill into both `~/.claude/skills` and `~/.gemini/config/skills` so both agents stay in sync |
+
+### Identity Model: Who Acts as Whom
+
+| Actor | Identity on GitHub | Allowed Actions |
+| :--- | :--- | :--- |
+| Me | `x-ruiz` (SSH for git) | Approve specs and PRs, merge, own commits |
+| Claude Code / agy | `x-ruiz-claude[bot]` / `x-ruiz-agy[bot]` via `gh-bot <key>` | Open/edit PRs, comment, reply to review threads; `git push` still runs as me |
+| CI reviewer | `x-ruiz-sdd-reviewer[bot]` (1-hour App token per run) | Read contents, submit PR reviews only |
+
+Separate bot identities make agent activity obvious on every PR, and because the PR author is a bot, I can formally approve agent-authored PRs.
+
+### Guardrails Encoded in the Skills
+
+These are lessons learned while running the workflow, written into the skills so every agent follows them:
+
+| Guardrail | Why It Exists |
+| :--- | :--- |
+| No application code blocks in specs; tables and prose only | Keeps specs at contract altitude so internal refactors never require spec edits |
+| Mini-Spec 80-160 lines / Full Spec 160-250 lines; split anything larger | A reviewer can't genuinely scrutinize a longer spec at the approval gate |
+| Max 1 Mermaid diagram per spec; tables max 4 columns, one symbol per row | Specs stay readable in narrow GitHub, IDE and Obsidian panes |
+| Spec drift circuit breaker | Contradictions get escalated instead of silently "fixed" in code |
+| Never push to `main`, never auto-merge, never force-push without consent | The human gates stay meaningful |
+| Lean chat, rich PR | Detail lives in the PR description and threads; the terminal gets a 3-5 line handoff |
+| Specs named `NN_*.md`; a PR with zero specs gets a Critical finding at zero tokens | Makes "no spec" visible and cheap to catch |
+
+### Replicating the Setup
+
+1. **Create a skills repo.** Put each skill in `skills/<name>/SKILL.md` with its `references/` and `scripts/`, and run `python3 skills/install_skills.py` to link them into every agent's skills directory.
+2. **Give each agent a bot.** Put `gh-bot` on your PATH and create one GitHub App per agent with `create_app.py --bot <key> --name <owner>-<key> --preset ai-agent`, plus one reviewer App with `--preset sdd-reviewer`. Install them on your repos and verify with `gh-bot <key> whoami`.
+3. **Onboard each repo to the reviewer.** Run `uv run sdd-pr-review onboard --repo <owner>/<repo> --bot <key>` to see the plan, then add `--apply`. It creates the `sdd-review` label, sets the reviewer secrets (including `GEMINI_API_KEY`), and opens one PR with the caller workflow and a `specs/` template. Merge it to the default branch.
+4. **Run the loop.** Ask an agent to spec a feature, approve the spec PR, ask it to implement, add the `sdd-review` label (or comment `/review`), review, and merge.
+
+### What's Next
+
+- **Central secrets:** Spec 03 (draft) moves reviewer secrets into a central store via OIDC so onboarded repos hold no private keys.
+- **Smarter onboarding:** the repo onboarder spec (PR #8) plans to detect a primary repo type (Terraform, Java, Kubernetes, and so on) that picks both reviewer profiles and the CI pipelines to onboard, and to reference shared workflows from one central CI repo instead of copying them.
+- **Daily loop:** a morning digest of open PRs and TODOs plus a `good-evening` close-out skill (PR #20, setup in progress).
